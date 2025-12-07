@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <title>IoT Dashboard — Attendance + Sensors</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root{--bg:#f6f8fb;--card:#fff;--muted:#94A3B8;--accent:#2563EB;--accent-dark:#1E40AF;--teal:#06B6D4}
+    *{box-sizing:border-box}
+    body{font-family:Inter,Arial;background:var(--bg);margin:0;color:#0b1220}
+    .wrap{max-width:1200px;margin:28px auto;padding:18px}
+    .header{display:flex;align-items:center;gap:14px;margin-bottom:18px}
+    .logo{width:48px;height:48px;border-radius:10px;background:linear-gradient(135deg,var(--accent-dark),var(--accent));color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}
+    h1{margin:0;font-size:20px}
+    .card{background:var(--card);border-radius:12px;padding:18px;box-shadow:0 8px 24px rgba(15,23,42,0.06);margin-bottom:16px}
+    .grid2{display:grid;grid-template-columns:360px 1fr;gap:18px;align-items:start}
+    @media(max-width:900px){.grid2{grid-template-columns:1fr}}
+    .chart-area{display:flex;flex-direction:column;align-items:center;gap:8px}
+    canvas{max-width:100%}
+    .legend-list{list-style:none;padding:0;margin:0;width:100%}
+    .legend-item{display:flex;align-items:center;gap:12px;padding:8px;border-radius:10px;background:linear-gradient(180deg, rgba(15,23,42,0.02), rgba(15,23,42,0.01));margin-bottom:8px}
+    .swatch{width:18px;height:18px;border-radius:6px}
+    .meta{display:flex;flex-direction:column}
+    .meta .label{font-weight:600}
+    .meta .sub{font-size:13px;color:var(--muted)}
+    .controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+    .controls input[type="text"], .controls select, .controls input[type="date"]{padding:8px;border-radius:8px;border:1px solid #e6eefc;background:#fff;min-width:140px}
+    .controls button{padding:8px 12px;border-radius:8px;border:0;background:var(--accent);color:#fff;cursor:pointer}
+    .table-wrap{overflow:auto}
+    table{width:100%;border-collapse:collapse;background:var(--card);border-radius:8px;overflow:hidden}
+    th,td{padding:10px 12px;text-align:left;border-bottom:1px solid #f1f5fb}
+    th{background:#fbfdff;cursor:pointer;position:relative}
+    tr:hover{background:#fcfcff}
+    .pager{display:flex;gap:8px;align-items:center;margin-top:12px}
+    .small{font-size:13px;color:var(--muted)}
+    .right{margin-left:auto}
+    /* sensors card */
+    .sensors-grid{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start}
+    .sensor-box{flex:1;min-width:260px;background:linear-gradient(180deg, #fff, #fbfdff);border-radius:10px;padding:12px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <div class="logo">IoT</div>
+      <div>
+        <h1>IoT Dashboard — Attendance & Sensors</h1>
+        <p class="small">Realtime dashboard: attendance + DHT11 and MQ-2</p>
+      </div>
+    </div>
+
+    <div class="card grid2">
+      <div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+          <div><strong>Role Distribution</strong><div class="small">student / admin / other</div></div>
+        </div>
+
+        <div class="chart-area card" style="padding:14px">
+          <canvas id="roleChart" width="320" height="320"></canvas>
+          <ul id="legendList" class="legend-list"></ul>
+        </div>
+      </div>
+
+      <div>
+        <div class="controls">
+          <input id="q" type="text" placeholder="Поиск по имени или UID" />
+          <select id="roleFilter"><option value="all">Все роли</option><option value="student">Student</option><option value="admin">Admin</option></select>
+          <label class="small">С</label><input id="dateFrom" type="date" />
+          <label class="small">По</label><input id="dateTo" type="date" />
+          <button id="clearFilters">Сброс</button>
+          <button id="exportCsv">Экспорт CSV</button>
+          <div class="small right" id="recordsCount">Загрузка...</div>
+        </div>
+
+        <div class="table-wrap card" style="padding:12px">
+          <table id="tbl">
+            <thead>
+              <tr>
+                <th data-key="date">Дата <span class="sort"></span></th>
+                <th data-key="time">Время <span class="sort"></span></th>
+                <th data-key="name">Имя <span class="sort"></span></th>
+                <th data-key="uid">UID <span class="sort"></span></th>
+                <th data-key="role">Роль <span class="sort"></span></th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+
+          <div class="pager">
+            <button id="prevPage">&lt;Prev</button>
+            <span id="pageInfo">1 / 1</span>
+            <button id="nextPage">Next&gt;</button>
+            <label class="small" style="margin-left:10px">Строк на странице:</label>
+            <select id="pageSize"><option value="10">10</option><option value="25" selected>25</option><option value="50">50</option></select>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sensors -->
+    <div class="card">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
+        <div style="width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,#1E40AF,#2563EB);color:#fff;display:flex;align-items:center;justify-content:center">S</div>
+        <div>
+          <strong>Sensor Monitor</strong>
+          <div class="small">Live + history — Temperature / Humidity / MQ-2</div>
+        </div>
+      </div>
+
+      <div class="sensors-grid">
+        <div class="sensor-box">
+          <strong>Temperature (°C)</strong>
+          <canvas id="tempChart" height="160"></canvas>
+        </div>
+        <div class="sensor-box">
+          <strong>Humidity (%)</strong>
+          <canvas id="humChart" height="160"></canvas>
+        </div>
+        <div class="sensor-box">
+          <strong>MQ-2 (raw)</strong>
+          <canvas id="mq2Gauge" height="160"></canvas>
+          <div id="mq2Label" class="small" style="margin-top:8px"></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.3.0/dist/chart.umd.min.js"></script>
+  <!-- App -->
+  <script type="module" src="app.js"></script>
+</body>
+</html>
